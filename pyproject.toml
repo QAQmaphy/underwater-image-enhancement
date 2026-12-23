@@ -1,0 +1,38 @@
+[project]
+name = "underwater-image-enhancement-system"
+version = "1.0.0"
+description = "水下图像增强系统设计与实现 —— 多传统算法交互增强与深度学习可扩展架构"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "sqlalchemy>=2.0.36",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "numpy>=1.26.4,<2.3",
+    "opencv-python-headless>=4.10.0.84",
+    "scipy>=1.14.0",
+    "scikit-image>=0.24.0",
+    "pillow>=10.4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.2",
+]
+desktop = [
+    "pywebview>=5.3",
+    "pyinstaller>=6.11",
+]
+# 预留深度学习依赖组，后续接入 PyTorch/ONNX 模型时运行: uv sync --extra dl
+dl = [
+    "torch>=2.4.0",
+    "torchvision>=0.19.0",
+    "onnxruntime>=1.19.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]

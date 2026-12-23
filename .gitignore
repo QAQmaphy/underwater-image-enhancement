@@ -1,0 +1,38 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.zip
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Runtime storage & DB
+backend/storage/uploads/
+backend/storage/outputs/
+backend/storage/videos/
+backend/storage/exports/
+backend/storage/thumbs/
+backend/storage/temp_preview/
+backend/storage/.runtime_tmp/
+backend/storage/.webview2_cache/
+backend/storage/.app_window_profile/
+backend/storage/*.db
+backend/storage/*.db-journal
+backend/weights/*.pth
+backend/weights/*.pt
+backend/weights/*.onnx
+
+# Datasets
+datasets/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+*.log
