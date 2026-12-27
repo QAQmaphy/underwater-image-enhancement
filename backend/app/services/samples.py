@@ -337,6 +337,7 @@ def ensure_sample_assets() -> None:
     若项目目录下存在真实 UIEB_T90 数据集，则优先使用其中的代表性真实水下图像与真值 GT。
     """
     settings.samples_dir.mkdir(parents=True, exist_ok=True)
+    seed_dir = PROJECT_ROOT / "sample_seed"
     uieb_raw_dir = PROJECT_ROOT / "datasets" / "UIEB_T90" / "raw"
     uieb_gt_dir = PROJECT_ROOT / "datasets" / "UIEB_T90" / "gt"
 
@@ -344,8 +345,13 @@ def ensure_sample_assets() -> None:
         raw_path = settings.samples_dir / f"{spec.id}.png"
         gt_path = settings.samples_dir / f"{spec.id}_gt.png"
         if not raw_path.exists() or not gt_path.exists():
+            seed_raw = seed_dir / f"{spec.id}.png"
+            seed_gt = seed_dir / f"{spec.id}_gt.png"
             real_name = REAL_UIEB_SAMPLE_MAP.get(spec.id)
-            if real_name and (uieb_raw_dir / real_name).exists() and (uieb_gt_dir / real_name).exists():
+            if seed_raw.exists() and seed_gt.exists():
+                shutil.copy2(seed_raw, raw_path)
+                shutil.copy2(seed_gt, gt_path)
+            elif real_name and (uieb_raw_dir / real_name).exists() and (uieb_gt_dir / real_name).exists():
                 _copy_resized_sample(uieb_raw_dir / real_name, raw_path)
                 _copy_resized_sample(uieb_gt_dir / real_name, gt_path)
             else:
@@ -356,7 +362,11 @@ def ensure_sample_assets() -> None:
 
     demo_video = settings.samples_dir / "underwater_demo.mp4"
     if not demo_video.exists():
-        _generate_sample_video(demo_video)
+        seed_video = seed_dir / "underwater_demo.mp4"
+        if seed_video.exists():
+            shutil.copy2(seed_video, demo_video)
+        else:
+            _generate_sample_video(demo_video)
 
 
 def _generate_sample_video(output_path: Path) -> None:

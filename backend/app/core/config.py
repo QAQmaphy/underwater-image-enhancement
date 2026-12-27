@@ -83,6 +83,25 @@ class Settings(BaseSettings):
         ):
             directory.mkdir(parents=True, exist_ok=True)
 
+    def cleanup_stale_temp_previews(self, max_age_seconds: int = 3600) -> int:
+        """清理服务器常驻期间超过指定时长的临时预览文件，防止滑块调参长期占满磁盘."""
+        import time
+
+        if not self.temp_preview_dir.exists():
+            return 0
+        now = time.time()
+        removed = 0
+        for item in self.temp_preview_dir.iterdir():
+            if not item.is_file():
+                continue
+            try:
+                if now - item.stat().st_mtime >= max_age_seconds:
+                    item.unlink(missing_ok=True)
+                    removed += 1
+            except OSError:
+                continue
+        return removed
+
     def cleanup_runtime_junk(self) -> None:
         """退出应用时自动清理所有运行时临时缓存与未保存预览图，确保零垃圾残留."""
         import time

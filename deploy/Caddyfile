@@ -1,0 +1,14 @@
+# AquaVision Studio — Caddy 自动 HTTPS 配置
+# 使用方式: AQUA_DOMAIN=your-domain.com docker compose --profile https up -d
+
+{$AQUA_DOMAIN::80} {
+    encode gzip zstd
+
+    request_body {
+        max_size 200MB
+    }
+
+    reverse_proxy aquavision:8000 {
+        flush_interval -1
+    }
+}

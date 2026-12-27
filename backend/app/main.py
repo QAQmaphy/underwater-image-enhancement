@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -12,12 +13,25 @@ from app.db.database import init_db
 from app.services.samples import ensure_sample_assets
 
 
+async def _periodic_temp_cleanup(interval_seconds: int = 1800, max_age_seconds: int = 3600) -> None:
+    while True:
+        await asyncio.sleep(interval_seconds)
+        settings.cleanup_stale_temp_previews(max_age_seconds=max_age_seconds)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     settings.ensure_dirs()
     init_db()
     ensure_sample_assets()
-    yield
+    settings.cleanup_stale_temp_previews()
+    cleanup_task = asyncio.create_task(_periodic_temp_cleanup())
+    try:
+        yield
+    finally:
+        cleanup_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup_task
 
 
 app = FastAPI(

@@ -38,3 +38,7 @@ datasets/
 .idea/
 .DS_Store
 *.log
+
+# Server deployment runtime data
+docker_data/
+.env

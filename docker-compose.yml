@@ -1,0 +1,44 @@
+services:
+  aquavision:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # 国内云服务器默认加速源；若是海外 VPS 可在 .env 中改为官方源
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+        APT_MIRROR: ${APT_MIRROR:-mirrors.tuna.tsinghua.edu.cn}
+    container_name: aquavision-studio
+    restart: unless-stopped
+    ports:
+      # 默认通过 http://<服务器IP>:8000 访问；如需直接 80 端口访问可设 AQUA_PORT=80
+      - "${AQUA_PORT:-8000}:8000"
+    environment:
+      - TZ=Asia/Shanghai
+    volumes:
+      # 持久化数据库、历史增强结果与视频（容器重建不丢失）
+      - ./docker_data/storage:/app/backend/storage
+      # 挂载测试数据集目录（把本地 datasets/ 同步到服务器此处即可在网页直接选图）
+      - ./datasets:/app/datasets
+      # 预留深度学习模型权重目录
+      - ./backend/weights:/app/backend/weights
+
+  # 可选：有域名时启用自动 HTTPS 反代
+  # 启动命令: AQUA_DOMAIN=your-domain.com docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    container_name: aquavision-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      aquavision:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - AQUA_DOMAIN=${AQUA_DOMAIN:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./docker_data/caddy_data:/data
+      - ./docker_data/caddy_config:/config
