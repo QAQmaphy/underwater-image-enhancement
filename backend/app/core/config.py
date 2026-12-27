@@ -1,3 +1,4 @@
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -6,12 +7,12 @@ from pydantic_settings import BaseSettings
 
 
 def _detect_paths() -> tuple[Path, Path, Path, Path]:
-    """统一兼容开发模式与 PyInstaller 打包后的运行路径.
+    """统一兼容开发模式、PyInstaller 打包模式与 Windows 绿色便携模式.
 
     返回: (project_root, resource_dir, storage_dir, weights_dir)
-    - 开发模式: storage 位于 backend/storage, datasets 位于项目根目录
-    - 打包模式 (frozen): 只读前端静态资源在 _MEIPASS/frontend_dist，
-      可写数据 (storage/datasets/weights) 放在 exe 同级目录，便于持久化历史与直接拖入测试图。
+    - PyInstaller frozen: 只读资源在 _MEIPASS，可写数据在 exe 同级目录
+    - 绿色便携模式 (UIE_PORTABLE=1): 所有数据与配置统一在便携包根目录，彻底与系统目录隔离
+    - 开发模式: storage 位于 backend/storage，datasets 位于项目根目录
     """
     if getattr(sys, "frozen", False):
         exe_dir = Path(sys.executable).resolve().parent
@@ -20,6 +21,10 @@ def _detect_paths() -> tuple[Path, Path, Path, Path]:
 
     backend_dir = Path(__file__).resolve().parents[2]
     project_root = backend_dir.parent
+
+    if os.environ.get("UIE_PORTABLE") == "1" or (project_root / "runtime" / "python").is_dir():
+        return project_root, project_root, project_root / "storage", project_root / "weights"
+
     return project_root, project_root, backend_dir / "storage", backend_dir / "weights"
 
 

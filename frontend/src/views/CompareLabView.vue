@@ -2,121 +2,161 @@
   <div class="compare-lab">
     <div class="page-header">
       <div>
-        <h1 class="page-title">多算法横向对比实验室</h1>
+        <div class="page-title-group">
+          <h1 class="page-title">多算法对比实验室</h1>
+          <span class="page-code">// 02 MULTI-ALGORITHM BENCHMARK</span>
+        </div>
         <p class="page-subtitle">
-          同一张水下图像一键运行多种传统算法，直观对比视觉效果、UIQM / UCIQE / PSNR / SSIM 指标、推理耗时与 RGB 直方图
+          同一张水下图像一键运行多种传统算法，3×2 视觉矩阵（自动纳入 GT 真值参照）、冠军指标高亮与多维雷达图分析
         </p>
       </div>
-      <el-button type="primary" size="large" :loading="loading" @click="runCompare">
-        开始多算法横向对比
-      </el-button>
+      <button type="button" class="btn-signal" :disabled="loading" @click="runCompare">
+        <el-icon><CaretRight /></el-icon>
+        <span>{{ loading ? '正在并行评估...' : 'RUN BENCHMARK // 开始横向对比' }}</span>
+      </button>
     </div>
 
-    <div class="panel-card config-bar">
-      <div class="config-block">
-        <div class="block-title">输入图像（上传、快捷测试库或内置样例）</div>
-        <div class="input-controls">
-          <el-button type="primary" plain @click="pickerOpen = true">
-            📚 从快捷测试库选图
-          </el-button>
-          <el-tag v-if="selectedDatasetItem" type="success" closable @close="selectedDatasetItem = null">
-            {{ selectedDatasetItem.dataset_name }} / {{ selectedDatasetItem.filename }}
-          </el-tag>
-          <el-upload
-            :auto-upload="false"
-            :show-file-list="false"
-            accept="image/*"
-            :on-change="onFileSelect"
-          >
-            <el-button plain>
-              {{ uploadedFile ? `已选: ${uploadedFile.name}` : '上传自定义水下图片' }}
-            </el-button>
-          </el-upload>
-          <el-select
-            v-model="selectedSampleId"
-            placeholder="或选内置精选样例"
-            style="width: 220px"
-            @change="onSampleSelect"
-          >
-            <el-option
-              v-for="s in samples"
-              :key="s.id"
-              :label="`${s.scene_type} · ${s.name}`"
-              :value="s.id"
-            />
-          </el-select>
-          <el-checkbox v-if="!uploadedFile" v-model="useSampleGt">启用配套 GT 评测 PSNR/SSIM</el-checkbox>
+    <!-- 紧凑战术控制栏 -->
+    <div class="chamfer-panel config-bar">
+      <div class="config-row">
+        <div class="config-block">
+          <div class="tac-heading" style="margin-bottom: 8px">
+            <span><span class="code-prefix">// 01</span>TARGET_SOURCE 测试图像源</span>
+          </div>
+          <div class="input-controls">
+            <button type="button" class="btn-ghost" @click="pickerOpen = true">
+              <el-icon><Collection /></el-icon>
+              <span>从快捷测试库选图</span>
+            </button>
+            <el-upload
+              :auto-upload="false"
+              :show-file-list="false"
+              accept="image/*"
+              :on-change="onFileSelect"
+            >
+              <button type="button" class="btn-ghost">
+                <el-icon><Upload /></el-icon>
+                <span>{{ uploadedFile ? uploadedFile.name : '上传本地图' }}</span>
+              </button>
+            </el-upload>
+            <el-select
+              v-model="selectedSampleId"
+              placeholder="或选精选样例"
+              style="width: 260px"
+              @change="onSampleSelect"
+            >
+              <el-option
+                v-for="s in samples"
+                :key="s.id"
+                :label="`${s.scene_type} · ${s.name}`"
+                :value="s.id"
+              />
+            </el-select>
+            <span v-if="selectedDatasetItem" class="ds-active-chip mono-num">
+              {{ selectedDatasetItem.dataset_name }} / {{ selectedDatasetItem.filename }}
+              <button type="button" class="chip-x" @click="selectedDatasetItem = null">×</button>
+            </span>
+            <label v-if="!uploadedFile" class="gt-check">
+              <input v-model="useSampleGt" type="checkbox" />
+              <span class="mono-num">启用配套 GT 真值</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="config-block">
+          <div class="tac-heading" style="margin-bottom: 8px">
+            <span><span class="code-prefix">// 02</span>ACTIVE_ENGINES 参与对比算法</span>
+          </div>
+          <div class="algo-chip-group">
+            <button
+              v-for="algo in algorithms"
+              :key="algo.code"
+              type="button"
+              class="algo-toggle"
+              :class="{
+                active: selectedAlgos.includes(algo.code),
+                disabled: !algo.available,
+              }"
+              :disabled="!algo.available"
+              @click="toggleAlgo(algo.code)"
+            >
+              <span class="toggle-led" />
+              <span>{{ algo.name }}</span>
+              <span v-if="!algo.available" class="mono-num dl-tag">DL 预留</span>
+            </button>
+          </div>
         </div>
       </div>
-
-      <div class="config-block">
-        <div class="block-title">参与对比的算法（勾选 2~4 项）</div>
-        <el-checkbox-group v-model="selectedAlgos">
-          <el-checkbox
-            v-for="algo in algorithms"
-            :key="algo.code"
-            :value="algo.code"
-            :disabled="!algo.available"
-          >
-            {{ algo.name }}
-            <el-tag v-if="!algo.available" size="small" type="warning" style="margin-left: 4px">
-              预留 DL 接口
-            </el-tag>
-          </el-checkbox>
-        </el-checkbox-group>
-      </div>
     </div>
 
-    <div v-loading="loading" element-loading-text="正在依次运行多算法并计算综合评估指标...">
+    <div
+      v-loading="loading"
+      element-loading-text="BENCHMARKING // 正在依次执行多算法与质量指标计算..."
+      class="result-region"
+    >
       <template v-if="compareResult">
-        <!-- 视觉效果对比矩阵 -->
+        <!-- 视觉效果对比矩阵（启用 GT 时自动凑满 3×2 完美六格！） -->
         <div class="matrix-grid">
-          <div class="panel-card img-card orig-card">
-            <div class="img-card-head">
-              <span class="card-title">原始输入图像</span>
-              <el-tag size="small" type="info">基准原图</el-tag>
+          <div class="matrix-card ref-card">
+            <div class="matrix-head">
+              <span class="card-title">RAW // 原始输入</span>
+              <span class="card-tag mono-num">INPUT</span>
             </div>
             <img :src="compareResult.input_url" alt="Original" class="matrix-img" />
-            <div class="img-card-foot mono-num">
-              UIQM: {{ compareResult.items[0]?.metrics.uiqm_before.toFixed(3) }} · UCIQE:
-              {{ compareResult.items[0]?.metrics.uciqe_before.toFixed(4) }}
+            <div class="matrix-foot mono-num">
+              <span>UIQM {{ compareResult.items[0]?.metrics.uiqm_before.toFixed(3) }}</span>
+              <span>UCIQE {{ compareResult.items[0]?.metrics.uciqe_before.toFixed(4) }}</span>
+            </div>
+          </div>
+
+          <div v-if="compareResult.gt_url" class="matrix-card gt-card">
+            <div class="matrix-head">
+              <span class="card-title">GT // 专家参考真值</span>
+              <span class="card-tag gt-tag mono-num">REFERENCE</span>
+            </div>
+            <img :src="compareResult.gt_url" alt="Ground Truth" class="matrix-img" />
+            <div class="matrix-foot mono-num">
+              <span>PSNR / SSIM 基准对照</span>
             </div>
           </div>
 
           <div
             v-for="item in compareResult.items"
             :key="item.algorithm_code"
-            class="panel-card img-card"
+            class="matrix-card algo-result-card"
             @click="openInspectModal(item)"
           >
-            <div class="img-card-head">
+            <div class="matrix-head">
               <span class="card-title">{{ item.algorithm_name }}</span>
-              <el-tag size="small" type="success">{{ item.infer_ms }} ms</el-tag>
+              <div class="head-badges">
+                <span v-if="item.metrics.uiqm_after === bestUiqm" class="best-pill mono-num">BEST UIQM</span>
+                <span class="card-tag ms-tag mono-num">{{ item.infer_ms }}ms</span>
+              </div>
             </div>
-            <img :src="item.output_url" :alt="item.algorithm_name" class="matrix-img" />
-            <div class="img-card-foot mono-num">
-              <span>
-                UIQM: <b>{{ item.metrics.uiqm_after.toFixed(3) }}</b>
-              </span>
-              <span>
-                UCIQE: <b>{{ item.metrics.uciqe_after.toFixed(4) }}</b>
-              </span>
-              <span v-if="item.metrics.psnr !== null">
-                PSNR: <b>{{ item.metrics.psnr.toFixed(2) }}</b>
-              </span>
+            <div class="matrix-img-wrap">
+              <img :src="item.output_url" :alt="item.algorithm_name" class="matrix-img" />
+              <div class="hover-hint mono-num">点击精细分屏对比</div>
+            </div>
+            <div class="matrix-foot mono-num">
+              <span>UIQM <b>{{ item.metrics.uiqm_after.toFixed(3) }}</b></span>
+              <span>UCIQE <b>{{ item.metrics.uciqe_after.toFixed(4) }}</b></span>
+              <span v-if="item.metrics.psnr !== null">PSNR <b>{{ item.metrics.psnr.toFixed(2) }}</b></span>
             </div>
           </div>
         </div>
 
-        <!-- 客观指标详细对比表 -->
-        <div class="panel-card table-card">
+        <!-- 定量指标对比表 -->
+        <div class="chamfer-panel table-card">
           <div class="section-head">
-            <span>定量指标对比表（点击任意结果卡片可弹出交互分屏对比）</span>
-            <span class="mono-num total-time">总耗时: {{ compareResult.elapsed_ms }} ms</span>
+            <div class="tac-heading">
+              <span><span class="code-prefix">// 03</span>METRICS_TABLE 定量指标矩阵（最优项冰川蓝高亮）</span>
+            </div>
+            <span class="mono-num total-time">TOTAL {{ compareResult.elapsed_ms }} ms</span>
           </div>
-          <el-table :data="compareResult.items" stripe border>
-            <el-table-column prop="algorithm_name" label="算法名称" min-width="180" />
-            <el-table-column label="UIQM (提升)" min-width="150">
+
+          <el-table :data="compareResult.items" border size="small">
+            <el-table-column prop="algorithm_name" label="算法名称" min-width="175" />
+            <el-table-column label="UIQM (提升)" min-width="155">
               <template #default="{ row }">
                 <span class="mono-num">
                   <b :class="{ 'best-val': row.metrics.uiqm_after === bestUiqm }">
@@ -128,7 +168,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="UCIQE (提升)" min-width="150">
+            <el-table-column label="UCIQE (提升)" min-width="155">
               <template #default="{ row }">
                 <span class="mono-num">
                   <b :class="{ 'best-val': row.metrics.uciqe_after === bestUciqe }">
@@ -140,28 +180,34 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="PSNR (dB)" min-width="110">
+            <el-table-column label="PSNR (dB)" min-width="105">
               <template #default="{ row }">
-                <span class="mono-num" :class="{ 'best-val': row.metrics.psnr !== null && row.metrics.psnr === bestPsnr }">
-                  {{ row.metrics.psnr !== null ? row.metrics.psnr.toFixed(2) : '-' }}
+                <span
+                  class="mono-num"
+                  :class="{ 'best-val': row.metrics.psnr !== null && row.metrics.psnr === bestPsnr }"
+                >
+                  {{ row.metrics.psnr !== null ? row.metrics.psnr.toFixed(2) : '--' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="SSIM" min-width="100">
+            <el-table-column label="SSIM" min-width="95">
               <template #default="{ row }">
-                <span class="mono-num" :class="{ 'best-val': row.metrics.ssim !== null && row.metrics.ssim === bestSsim }">
-                  {{ row.metrics.ssim !== null ? row.metrics.ssim.toFixed(4) : '-' }}
+                <span
+                  class="mono-num"
+                  :class="{ 'best-val': row.metrics.ssim !== null && row.metrics.ssim === bestSsim }"
+                >
+                  {{ row.metrics.ssim !== null ? row.metrics.ssim.toFixed(4) : '--' }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="R 通道均值恢复" min-width="140">
+            <el-table-column label="红通道均值恢复" min-width="135">
               <template #default="{ row }">
                 <span class="mono-num">
                   {{ row.metrics.histogram_before.mean_r }} → <b>{{ row.metrics.histogram_after.mean_r }}</b>
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="单图耗时" min-width="100">
+            <el-table-column label="单图耗时" min-width="95">
               <template #default="{ row }">
                 <span class="mono-num" :class="{ 'best-val': row.infer_ms === bestMs }">
                   {{ row.infer_ms }} ms
@@ -171,41 +217,75 @@
           </el-table>
         </div>
 
-        <!-- ECharts 指标图与直方图 -->
+        <!-- 柱折图 + 雷达图 -->
         <CompareMetricsChart :items="compareResult.items" />
 
-        <div class="panel-card hist-switch-card">
+        <!-- RGB 直方图对比切换 -->
+        <div class="chamfer-panel hist-switch-card">
           <div class="section-head">
-            <span>RGB 三通道直方图对比</span>
-            <el-radio-group v-model="selectedHistAlgo" size="small">
-              <el-radio-button
+            <div class="tac-heading">
+              <span><span class="code-prefix">// 04</span>RGB_HISTOGRAM 通道分布对比</span>
+            </div>
+            <div class="hist-tabs">
+              <button
                 v-for="item in compareResult.items"
                 :key="item.algorithm_code"
-                :value="item.algorithm_code"
+                type="button"
+                class="hist-tab-btn"
+                :class="{ active: selectedHistAlgo === item.algorithm_code }"
+                @click="selectedHistAlgo = item.algorithm_code"
               >
                 {{ item.algorithm_name }}
-              </el-radio-button>
-            </el-radio-group>
+              </button>
+            </div>
           </div>
           <RgbHistogramChart
             v-if="activeHistItem"
             :before="activeHistItem.metrics.histogram_before"
             :after="activeHistItem.metrics.histogram_after"
-            :title="`${activeHistItem.algorithm_name} — 增强前后 RGB 直方图变化`"
+            :title="`${activeHistItem.algorithm_name} — 增强前后 RGB 像素分布`"
           />
         </div>
       </template>
 
-      <el-empty v-else description="点击右上角按钮开始多算法对比实验" />
+      <el-empty v-else-if="!loading" description="点击右上角按钮开始多算法对比实验" />
     </div>
 
-    <el-dialog v-model="inspectOpen" :title="inspectItem?.algorithm_name || '分屏精细对比'" width="780px">
-      <ImageSplitSlider
-        v-if="inspectItem"
-        :before-url="inspectItem.input_url"
-        :after-url="inspectItem.output_url"
-        :after-label="inspectItem.algorithm_name"
-      />
+    <!-- 精细分屏弹窗（支持与原图或 GT 任意切换对比） -->
+    <el-dialog
+      v-model="inspectOpen"
+      :title="inspectItem ? `SPLIT INSPECTOR // ${inspectItem.algorithm_name}` : '分屏精细对比'"
+      width="min(860px, 94vw)"
+    >
+      <div v-if="inspectItem" class="modal-inspect">
+        <div v-if="compareResult?.gt_url" class="modal-ref-bar">
+          <span class="mono-num" style="font-size: 11px; color: var(--text-secondary)">左侧对照基准：</span>
+          <button
+            type="button"
+            class="hist-tab-btn"
+            :class="{ active: inspectLeftMode === 'raw' }"
+            @click="inspectLeftMode = 'raw'"
+          >
+            原始输入 RAW
+          </button>
+          <button
+            type="button"
+            class="hist-tab-btn"
+            :class="{ active: inspectLeftMode === 'gt' }"
+            @click="inspectLeftMode = 'gt'"
+          >
+            专家参考真值 GT
+          </button>
+        </div>
+        <div style="height: 460px">
+          <ImageSplitSlider
+            :before-url="inspectLeftMode === 'gt' && compareResult?.gt_url ? compareResult.gt_url : inspectItem.input_url"
+            :before-label="inspectLeftMode === 'gt' ? 'GT // 专家真值' : 'RAW // 原始输入'"
+            :after-url="inspectItem.output_url"
+            :after-label="inspectItem.algorithm_name"
+          />
+        </div>
+      </div>
     </el-dialog>
 
     <DatasetPickerDialog v-model="pickerOpen" @select="onDatasetSelected" />
@@ -215,6 +295,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, type UploadFile } from 'element-plus'
+import { CaretRight, Collection, Upload } from '@element-plus/icons-vue'
 import { enhanceCompare, fetchAlgorithms, fetchSamples } from '@/api/client'
 import CompareMetricsChart from '@/components/CompareMetricsChart.vue'
 import DatasetPickerDialog from '@/components/DatasetPickerDialog.vue'
@@ -241,6 +322,7 @@ const compareResult = ref<CompareEnhanceResponse | null>(null)
 const selectedHistAlgo = ref<string>('')
 const inspectOpen = ref(false)
 const inspectItem = ref<EnhanceItem | null>(null)
+const inspectLeftMode = ref<'raw' | 'gt'>('raw')
 
 const bestUiqm = computed(() =>
   Math.max(...(compareResult.value?.items.map((i) => i.metrics.uiqm_after) || [-999]))
@@ -258,11 +340,20 @@ const bestMs = computed(() =>
   Math.min(...(compareResult.value?.items.map((i) => i.infer_ms) || [999999]))
 )
 
-const activeHistItem = computed(() =>
-  compareResult.value?.items.find((i) => i.algorithm_code === selectedHistAlgo.value) ||
-  compareResult.value?.items[0] ||
-  null
+const activeHistItem = computed(
+  () =>
+    compareResult.value?.items.find((i) => i.algorithm_code === selectedHistAlgo.value) ||
+    compareResult.value?.items[0] ||
+    null
 )
+
+function toggleAlgo(code: string) {
+  if (selectedAlgos.value.includes(code)) {
+    selectedAlgos.value = selectedAlgos.value.filter((c) => c !== code)
+  } else {
+    selectedAlgos.value = [...selectedAlgos.value, code]
+  }
+}
 
 function onFileSelect(file: UploadFile) {
   if (file.raw) {
@@ -286,6 +377,7 @@ function onDatasetSelected(item: DatasetImageItem) {
 
 function openInspectModal(item: EnhanceItem) {
   inspectItem.value = item
+  inspectLeftMode.value = 'raw'
   inspectOpen.value = true
 }
 
@@ -335,90 +427,245 @@ onMounted(async () => {
 
 <style scoped>
 .config-bar {
-  padding: 16px 18px;
-  margin-bottom: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
 }
 
-.block-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #334155;
-  margin-bottom: 8px;
+.config-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .input-controls {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.ds-active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-sonar-strong);
+  background: var(--accent-sonar-dim);
+  border: 1px solid var(--accent-sonar);
+  padding: 4px 8px;
+}
+
+.chip-x {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+}
+
+.gt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-gain);
+  cursor: pointer;
+}
+
+.gt-check input {
+  accent-color: var(--accent-gain);
+}
+
+.algo-chip-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.algo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  transition: all 0.15s ease;
+}
+
+.algo-toggle.active {
+  background: var(--accent-sonar-dim);
+  border-color: var(--accent-sonar);
+  color: var(--text-main);
+}
+
+.algo-toggle.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.toggle-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.algo-toggle.active .toggle-led {
+  background: var(--accent-sonar);
+  box-shadow: 0 0 6px var(--accent-sonar);
+}
+
+.dl-tag {
+  font-size: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--border-strong);
+  padding: 0 5px;
+}
+
+.result-region {
+  min-height: 240px;
 }
 
 .matrix-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
-.img-card {
+.matrix-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--panel-shadow);
   overflow: hidden;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.algo-result-card {
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
-.img-card:hover {
+.algo-result-card:hover {
+  border-color: var(--accent-sonar);
   transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.1);
 }
 
-.orig-card {
-  cursor: default;
-  border-color: #94a3b8;
+.gt-card {
+  border-color: color-mix(in srgb, var(--accent-gain) 55%, transparent);
 }
 
-.img-card-head {
-  padding: 10px 12px;
+.matrix-head {
+  padding: 8px 11px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
 }
 
 .card-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.head-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.card-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+}
+
+.gt-tag {
+  color: var(--accent-gain);
+  background: var(--accent-gain-bg);
+}
+
+.ms-tag {
+  color: var(--accent-sonar-strong);
+  background: var(--accent-sonar-dim);
+}
+
+.best-pill {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  background: var(--accent-signal);
+  color: var(--accent-signal-ink);
+}
+
+.matrix-img-wrap {
+  position: relative;
 }
 
 .matrix-img {
   width: 100%;
-  height: 175px;
+  height: 195px;
   object-fit: cover;
   display: block;
-  background: #071426;
+  background: var(--bg-sub);
 }
 
-.img-card-foot {
-  padding: 8px 12px;
+.hover-hint {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 5px;
+  text-align: center;
   font-size: 11px;
-  color: #475569;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.84);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.algo-result-card:hover .hover-hint {
+  opacity: 1;
+}
+
+.matrix-foot {
+  padding: 7px 11px;
+  font-size: 11px;
+  color: var(--text-secondary);
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-  background: #f8fafc;
+  background: var(--bg-sub);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.matrix-foot b {
+  color: var(--text-main);
 }
 
 .table-card,
 .hist-switch-card {
-  padding: 16px;
-  margin-bottom: 18px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
 }
 
 .hist-switch-card {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .section-head {
@@ -427,18 +674,61 @@ onMounted(async () => {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 14px;
-  font-weight: 700;
   margin-bottom: 12px;
 }
 
 .total-time {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-sonar-strong);
 }
 
 .best-val {
-  color: #0891b2;
-  font-weight: 700;
+  display: inline-block;
+  padding: 0 5px;
+  background: var(--accent-signal);
+  color: var(--accent-signal-ink);
+  font-weight: 800;
+}
+
+.hist-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hist-tab-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bg-sub);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.hist-tab-btn.active {
+  background: var(--accent-sonar-dim);
+  border-color: var(--accent-sonar);
+  color: var(--accent-sonar-strong);
+}
+
+.modal-ref-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 980px) {
+  .matrix-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .matrix-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

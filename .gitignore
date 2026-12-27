@@ -5,6 +5,8 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+release/
+packaging/cache/
 *.zip
 
 # Frontend

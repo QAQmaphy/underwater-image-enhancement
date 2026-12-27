@@ -26,18 +26,46 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-# 确保开发环境直接运行 `python backend/desktop_app.py` 时可导入 app 模块
+# Windows pythonw.exe 无控制台模式下 sys.stdout / sys.stderr 为 None；
+# 同时中文 Windows 默认 GBK 控制台无法编码部分 Unicode 字符，此处统一做安全防护
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+elif hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
+elif hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+# 确保开发环境与绿色便携模式均可导入 app 模块
 if not getattr(sys, "frozen", False):
     _backend_dir = Path(__file__).resolve().parent
     if str(_backend_dir) not in sys.path:
         sys.path.insert(0, str(_backend_dir))
 
-# PyInstaller 便携打包后，优先发现同级目录附带的 ffmpeg.exe，并将所有临时目录锁死在解压目录内
-if getattr(sys, "frozen", False):
-    _exe_dir = Path(sys.executable).resolve().parent
-    os.environ["PATH"] = str(_exe_dir) + os.pathsep + os.environ.get("PATH", "")
-    _portable_tmp = _exe_dir / "storage" / ".runtime_tmp"
-    _portable_wv2 = _exe_dir / "storage" / ".webview2_cache"
+# PyInstaller 打包或绿色便携模式下：优先发现内置 ffmpeg.exe，并将所有系统临时目录与 WebView2 缓存锁死在解压目录内
+_is_frozen = getattr(sys, "frozen", False)
+_portable_root = (
+    Path(sys.executable).resolve().parent
+    if _is_frozen
+    else Path(__file__).resolve().parents[1]
+)
+_is_portable = (
+    _is_frozen
+    or os.environ.get("UIE_PORTABLE") == "1"
+    or (_portable_root / "runtime" / "python").is_dir()
+)
+if _is_portable:
+    _extra_bins = [str(_portable_root), str(_portable_root / "runtime")]
+    os.environ["PATH"] = os.pathsep.join(_extra_bins) + os.pathsep + os.environ.get("PATH", "")
+    _portable_tmp = _portable_root / "storage" / ".runtime_tmp"
+    _portable_wv2 = _portable_root / "storage" / ".webview2_cache"
     _portable_tmp.mkdir(parents=True, exist_ok=True)
     _portable_wv2.mkdir(parents=True, exist_ok=True)
     os.environ["TEMP"] = str(_portable_tmp)
@@ -86,22 +114,47 @@ def wait_until_ready(url: str, timeout_sec: float = 20.0) -> bool:
     return False
 
 
-def _launch_chromium_app_window(url: str) -> bool:
-    """使用系统 Chrome/Chromium/Edge 以独立桌面应用窗口打开（无地址栏，关闭即退出）."""
-    browser_bins = (
+def _find_chromium_executable() -> str | None:
+    """查找系统内置的 Edge / Chrome / Chromium 可执行程序（覆盖 Windows 标准安装路径与 Linux PATH）."""
+    if sys.platform.startswith("win"):
+        win_candidates = [
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+            / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            / "Google" / "Chrome" / "Application" / "chrome.exe",
+            Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+            / "Google" / "Chrome" / "Application" / "chrome.exe",
+            Path(os.environ.get("LOCALAPPDATA", ""))
+            / "Google" / "Chrome" / "Application" / "chrome.exe",
+        ]
+        for cand in win_candidates:
+            if cand.is_file():
+                return str(cand)
+        for name in ("msedge.exe", "chrome.exe", "msedge", "chrome"):
+            found = shutil.which(name)
+            if found:
+                return found
+        return None
+
+    for name in (
         "google-chrome",
         "google-chrome-stable",
         "chromium",
         "chromium-browser",
         "microsoft-edge",
         "brave-browser",
-    )
-    exe = None
-    for name in browser_bins:
+    ):
         found = shutil.which(name)
         if found:
-            exe = found
-            break
+            return found
+    return None
+
+
+def _launch_chromium_app_window(url: str) -> bool:
+    """使用系统 Edge/Chrome/Chromium 以独立桌面应用窗口打开（无地址栏，关闭即退出，缓存限定在解压目录内）."""
+    exe = _find_chromium_executable()
     if not exe:
         return False
 
@@ -115,8 +168,17 @@ def _launch_chromium_app_window(url: str) -> bool:
         "--class=AquaVision",
         "--no-first-run",
         "--no-default-browser-check",
+        "--disable-extensions",
+        "--disable-sync",
+        "--disable-background-networking",
     ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    creationflags = 0x08000000 if sys.platform.startswith("win") else 0  # CREATE_NO_WINDOW
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=creationflags,
+    )
     proc.wait()
     return True
 
@@ -194,10 +256,10 @@ def main() -> None:
     server_thread.start()
 
     print("=" * 60)
-    print(f"  🌊 {settings.app_name} (AquaVision Studio v{settings.app_version})")
-    print(f"  💻 本机访问地址: {local_url}")
-    print(f"  📱 同 Wi-Fi 手机访问: {lan_url}")
-    print(f"  📂 自定义测试图目录: {PROJECT_ROOT / 'datasets' / 'custom'}")
+    print(f"  [AquaVision] {settings.app_name} (Studio v{settings.app_version})")
+    print(f"  本机访问地址    : {local_url}")
+    print(f"  同Wi-Fi手机访问 : {lan_url}")
+    print(f"  自定义测试图目录: {PROJECT_ROOT / 'datasets' / 'custom'}")
     print("=" * 60, flush=True)
 
     stop_event = threading.Event()
@@ -222,14 +284,10 @@ def main() -> None:
 
         opened_window = False
         if not args.browser:
-            if sys.platform.startswith("win"):
-                opened_window = _launch_pywebview_window(local_url) or _launch_chromium_app_window(
-                    local_url
-                )
-            else:
-                opened_window = _launch_chromium_app_window(local_url) or _launch_pywebview_window(
-                    local_url
-                )
+            # 优先使用系统内置 Edge/Chrome 无地址栏独立 App 窗口（免 .NET 依赖，100% 兼容离线 Win10/11 与 Linux），其次 PyWebView
+            opened_window = _launch_chromium_app_window(local_url) or _launch_pywebview_window(
+                local_url
+            )
 
         if not opened_window:
             webbrowser.open(local_url)

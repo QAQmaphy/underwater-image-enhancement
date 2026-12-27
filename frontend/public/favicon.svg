@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <clipPath id="c">
+      <circle cx="32" cy="32" r="24.5" />
+    </clipPath>
+    <clipPath id="l">
+      <polygon points="0,0 42,0 24.8,64 0,64" />
+    </clipPath>
+    <mask id="m">
+      <rect x="0" y="0" width="64" height="64" fill="white" />
+      <g clip-path="url(#l)">
+        <path d="M4 20.8 C12 17.6, 20 23.6, 29 20.6 C34 18.9, 38 19.6, 42 20.4" stroke="black" stroke-width="3.4" fill="none" />
+        <path d="M3 31.6 C11 28.0, 20 34.8, 28.5 31.4 C33 29.6, 36.5 30.6, 40 31.4" stroke="black" stroke-width="3.8" fill="none" />
+        <path d="M4 43.2 C12 39.4, 21 46.2, 30 42.8 C34 41.2, 37 42.0, 40 42.8" stroke="black" stroke-width="4.2" fill="none" />
+      </g>
+      <line x1="42" y1="0" x2="24.8" y2="64" stroke="black" stroke-width="3.2" />
+    </mask>
+  </defs>
+  <!-- Continuous-curvature squircle backdrop -->
+  <path d="M32 2 C54 2 62 10 62 32 C62 54 54 62 32 62 C10 62 2 54 2 32 C2 10 10 2 32 2 Z" fill="#F7F9FC" />
+  <g clip-path="url(#c)" mask="url(#m)">
+    <polygon points="0,0 42,0 24.8,64 0,64" fill="#0F172A" />
+    <polygon points="42,0 64,0 64,64 24.8,64" fill="#0284C7" />
+  </g>
+</svg>

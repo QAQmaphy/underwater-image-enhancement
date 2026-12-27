@@ -1,239 +1,282 @@
 <template>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-logo">🌊</div>
-        <div>
-          <div class="brand-name">AquaVision</div>
-          <div class="brand-sub">水下图像增强系统</div>
+  <div class="app-frame tactical-grid-bg" :class="{ 'workbench-frame': route.path === '/' }">
+    <!-- 顶部 52px 战术主指令栏 -->
+    <header class="topbar">
+      <RouterLink to="/" class="brand-link">
+        <svg class="brand-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <clipPath id="aq-logo-circle">
+              <circle cx="32" cy="32" r="25.5" />
+            </clipPath>
+            <clipPath id="aq-logo-left">
+              <polygon points="0,0 42,0 24.8,64 0,64" />
+            </clipPath>
+            <mask id="aq-logo-mask">
+              <rect x="0" y="0" width="64" height="64" fill="white" />
+              <g clip-path="url(#aq-logo-left)">
+                <path d="M4 20.8 C12 17.6, 20 23.6, 29 20.6 C34 18.9, 38 19.6, 42 20.4" stroke="black" stroke-width="3.2" fill="none" />
+                <path d="M3 31.6 C11 28.0, 20 34.8, 28.5 31.4 C33 29.6, 36.5 30.6, 40 31.4" stroke="black" stroke-width="3.6" fill="none" />
+                <path d="M4 43.2 C12 39.4, 21 46.2, 30 42.8 C34 41.2, 37 42.0, 40 42.8" stroke="black" stroke-width="4.0" fill="none" />
+              </g>
+              <line x1="42" y1="0" x2="24.8" y2="64" stroke="black" stroke-width="3.1" />
+            </mask>
+          </defs>
+          <g clip-path="url(#aq-logo-circle)" mask="url(#aq-logo-mask)">
+            <polygon points="0,0 42,0 24.8,64 0,64" fill="var(--text-main)" />
+            <polygon points="42,0 64,0 64,64 24.8,64" fill="var(--accent-sonar)" />
+          </g>
+        </svg>
+        <div class="brand-wordmark">
+          <span class="brand-main">AQUAVISION</span>
+          <span class="brand-ver mono-num">// OPTICS STUDIO</span>
         </div>
-      </div>
+      </RouterLink>
 
-      <nav class="nav-list">
+      <nav class="top-nav">
         <RouterLink
           v-for="item in navItems"
           :key="item.path"
           :to="item.path"
-          class="nav-item"
+          class="top-tab"
           :class="{ active: route.path === item.path }"
         >
-          <el-icon class="nav-icon"><component :is="item.icon" /></el-icon>
-          <div class="nav-text">
-            <div class="nav-title">{{ item.label }}</div>
-            <div class="nav-desc">{{ item.desc }}</div>
-          </div>
+          <span class="tab-idx mono-num">{{ item.idx }}</span>
+          <el-icon class="tab-icon"><component :is="item.icon" /></el-icon>
+          <span class="tab-label">{{ item.label }}</span>
         </RouterLink>
       </nav>
 
-      <div class="sidebar-footer">
-        <div class="status-pill">
-          <span class="dot" :class="{ ok: backendHealthy }" />
-          <span>{{ backendHealthy ? '推理服务运行中' : '等待后端连接...' }}</span>
-        </div>
-        <div class="footer-note">
-          内置 4 种传统算法 · 预留深度学习插件接口
-        </div>
+      <div class="topbar-right">
+        <button
+          type="button"
+          class="theme-toggle"
+          :title="theme === 'light' ? '切换至暗房模式' : '切换至亮色实验室模式'"
+          @click="toggleTheme"
+        >
+          <el-icon><component :is="theme === 'light' ? Moon : Sunny" /></el-icon>
+          <span>{{ theme === 'light' ? '暗房' : '亮色' }}</span>
+        </button>
       </div>
-    </aside>
+    </header>
 
-    <main class="main-content">
+    <main class="app-viewport" :class="{ 'workbench-viewport': route.path === '/' }">
       <RouterView />
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   Clock,
-  Cpu,
   DataAnalysis,
+  Moon,
   Picture,
+  Sunny,
   VideoCamera,
 } from '@element-plus/icons-vue'
-import axios from 'axios'
+import { useTheme } from '@/composables/useTheme'
 
 const route = useRoute()
-const backendHealthy = ref(false)
+const { theme, toggleTheme } = useTheme()
 
 const navItems = [
-  { path: '/', label: '单图增强工作台', desc: '实时调参 · 分屏 · 放大镜', icon: Picture },
-  { path: '/compare', label: '多算法对比实验室', desc: '横向评估 · 直方图 · 雷达图', icon: DataAnalysis },
-  { path: '/batch-video', label: '批量与视频增强', desc: '多图 ZIP · 视频逐帧分屏', icon: VideoCamera },
-  { path: '/history', label: '历史记录与导出', desc: '任务回看 · CSV 指标报表', icon: Clock },
-  { path: '/models', label: '算法与模型中心', desc: '原理解析 · DL 插件接口', icon: Cpu },
+  { path: '/', idx: '01', label: '增强工作台', icon: Picture },
+  { path: '/compare', idx: '02', label: '算法对比实验室', icon: DataAnalysis },
+  { path: '/batch-video', idx: '03', label: '批处理与视频', icon: VideoCamera },
+  { path: '/history', idx: '04', label: '实验档案', icon: Clock },
 ]
-
-onMounted(async () => {
-  try {
-    const { data } = await axios.get('/health', { timeout: 4000 })
-    backendHealthy.value = data?.status === 'ok'
-  } catch {
-    backendHealthy.value = false
-  }
-})
 </script>
 
 <style scoped>
-.app-shell {
+.app-frame {
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
   width: 100%;
 }
 
-.sidebar {
-  width: 248px;
+.app-frame.workbench-frame {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.topbar {
+  height: 52px;
   flex-shrink: 0;
-  background: linear-gradient(180deg, #071426 0%, #0b223d 62%, #0e2d4d 100%);
-  color: #e2e8f0;
+  background: var(--bg-topbar);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border-hairline);
   display: flex;
-  flex-direction: column;
-  padding: 20px 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  gap: 10px;
   position: sticky;
   top: 0;
-  height: 100vh;
+  z-index: 40;
 }
 
-.brand {
+.brand-link {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 10px 20px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  margin-bottom: 16px;
-}
-
-.brand-logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #06b6d4, #0284c7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  box-shadow: 0 4px 14px rgba(6, 182, 212, 0.35);
-}
-
-.brand-name {
-  font-size: 17px;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 0.02em;
-}
-
-.brand-sub {
-  font-size: 11px;
-  color: #7dd3fc;
-  margin-top: 2px;
-}
-
-.nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 11px 12px;
-  border-radius: 10px;
+  gap: 10px;
   text-decoration: none;
-  color: #cbd5e1;
-  transition: all 0.18s ease;
+  flex-shrink: 0;
 }
 
-.nav-item:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+.brand-svg {
+  width: 28px;
+  height: 28px;
 }
 
-.nav-item.active {
-  background: linear-gradient(90deg, rgba(6, 182, 212, 0.28), rgba(2, 132, 199, 0.14));
-  color: #ffffff;
-  border: 1px solid rgba(34, 211, 238, 0.42);
+.brand-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.nav-icon {
-  font-size: 19px;
-  color: #38bdf8;
+.brand-main {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-main);
 }
 
-.nav-title {
-  font-size: 14px;
+.brand-ver {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-sonar);
+}
+
+.top-nav {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.top-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.top-tab {
+  position: relative;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  text-decoration: none;
+  color: var(--text-secondary);
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.25;
+  white-space: nowrap;
+  transition: color 0.15s ease, background 0.15s ease;
 }
 
-.nav-desc {
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 2px;
+.top-tab:hover {
+  color: var(--text-main);
+  background: var(--bg-elevated);
 }
 
-.nav-item.active .nav-desc {
-  color: #bae6fd;
+.top-tab.active {
+  color: var(--text-main);
+  font-weight: 700;
+  background: var(--accent-sonar-dim);
 }
 
-.sidebar-footer {
-  margin-top: auto;
-  padding: 12px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.48);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+.top-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2.5px;
+  background: var(--accent-sonar);
 }
 
-.status-pill {
+.tab-idx {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 700;
+  padding: 1px 4px;
+}
+
+.top-tab.active .tab-idx {
+  background: var(--accent-signal);
+  color: var(--accent-signal-ink);
+}
+
+.tab-icon {
+  font-size: 15px;
+}
+
+.top-tab.active .tab-icon {
+  color: var(--accent-sonar);
+}
+
+.topbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  padding: 5px 10px;
   font-size: 12px;
   font-weight: 600;
-  color: #e2e8f0;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  transition: all 0.15s ease;
 }
 
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #f59e0b;
+.theme-toggle:hover {
+  border-color: var(--accent-sonar);
+  color: var(--text-main);
 }
 
-.dot.ok {
-  background: #10b981;
-  box-shadow: 0 0 8px #10b981;
-}
-
-.footer-note {
-  margin-top: 6px;
-  font-size: 11px;
-  color: #94a3b8;
-  line-height: 1.45;
-}
-
-.main-content {
+.app-viewport {
   flex: 1;
   min-width: 0;
-  padding: 22px 26px 36px;
-  overflow-y: auto;
+  padding: 18px 22px 28px;
 }
 
-@media (max-width: 960px) {
-  .app-shell {
-    flex-direction: column;
+.app-viewport.workbench-viewport {
+  padding: 10px 14px 12px;
+  height: calc(100vh - 52px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1180px) {
+  .brand-ver {
+    display: none;
   }
-  .sidebar {
-    width: 100%;
+  .top-tab {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .app-frame.workbench-frame {
     height: auto;
-    position: static;
+    overflow: visible;
   }
-  .nav-list {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .app-viewport.workbench-viewport {
+    height: auto;
+    overflow: visible;
   }
 }
 </style>

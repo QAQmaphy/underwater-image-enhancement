@@ -1,14 +1,13 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    :title="multiple ? '快捷测试图库（支持多选批量导入）' : '快捷测试图库（点击图片直接选中）'"
-    width="min(940px, 94vw)"
+    :title="multiple ? 'DATASET LIBRARY // 快捷测试图库（支持多选）' : 'DATASET LIBRARY // 快捷测试图库'"
+    width="min(960px, 94vw)"
     top="6vh"
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="picker-shell">
-      <!-- 顶部数据集分组标签 -->
       <div class="collection-tabs">
         <button
           v-for="col in collections"
@@ -19,16 +18,13 @@
           @click="switchDataset(col.id)"
         >
           <span class="col-name">{{ col.name }}</span>
-          <span class="col-count">{{ col.count }}</span>
+          <span class="col-count mono-num">{{ col.count }}</span>
         </button>
       </div>
 
-      <!-- 描述与快捷操作条 -->
       <div class="toolbar-row">
         <div class="col-desc">
-          <el-tag v-if="activeCollection?.has_gt" size="small" type="success" effect="dark">
-            含 GT 真值（自动算 PSNR/SSIM）
-          </el-tag>
+          <span v-if="activeCollection?.has_gt" class="gt-pill mono-num">GT PAIRED</span>
           <span>{{ activeCollection?.description }}</span>
         </div>
 
@@ -38,26 +34,33 @@
             size="small"
             placeholder="按文件名筛选..."
             clearable
-            style="width: 165px"
+            style="width: 160px"
             @keyup.enter="onSearch"
             @clear="onSearch"
           />
-          <el-button v-if="!multiple" size="small" type="primary" plain @click="pickRandomOne">
-            🎲 随机挑一张
-          </el-button>
+          <button v-if="!multiple" type="button" class="btn-ghost" @click="pickRandomOne">
+            <el-icon><Refresh /></el-icon>
+            随机挑一张
+          </button>
           <template v-else>
-            <el-button size="small" plain @click="selectAllCurrentPage">全选本页</el-button>
-            <el-button size="small" type="primary" plain @click="pickRandomBatch(6)">
-              🎲 随机选 6 张
-            </el-button>
-            <el-button v-if="selectedList.length" size="small" type="danger" link @click="clearSelection">
-              清空已选 ({{ selectedList.length }})
+            <button type="button" class="btn-ghost" @click="selectAllCurrentPage">全选本页</button>
+            <button type="button" class="btn-ghost" @click="pickRandomBatch(6)">
+              <el-icon><Refresh /></el-icon>
+              随机选 6 张
+            </button>
+            <el-button
+              v-if="selectedList.length"
+              size="small"
+              type="danger"
+              link
+              @click="clearSelection"
+            >
+              清空 ({{ selectedList.length }})
             </el-button>
           </template>
         </div>
       </div>
 
-      <!-- 缩略图网格 -->
       <div v-loading="loading" class="thumb-grid">
         <div
           v-for="img in images"
@@ -68,16 +71,15 @@
         >
           <div class="thumb-media">
             <img :src="img.thumb_url" :alt="img.filename" loading="lazy" />
-            <span v-if="img.has_gt" class="gt-badge">含 GT</span>
+            <span v-if="img.has_gt" class="gt-badge mono-num">GT</span>
             <span v-if="multiple && isSelected(img)" class="check-badge">✓</span>
           </div>
-          <div class="thumb-name" :title="img.filename">{{ img.filename }}</div>
+          <div class="thumb-name mono-num" :title="img.filename">{{ img.filename }}</div>
         </div>
       </div>
 
-      <el-empty v-if="!loading && images.length === 0" description="当前测试集下没有匹配图片" />
+      <el-empty v-if="!loading && images.length === 0" description="当前测试集下暂无图片（可向 datasets/custom/ 拖入）" />
 
-      <!-- 分页 -->
       <div class="picker-footer">
         <el-pagination
           v-model:current-page="page"
@@ -88,15 +90,16 @@
           @current-change="loadImages"
         />
         <div v-if="multiple" class="confirm-bar">
-          <span class="selected-hint">已选 <b>{{ selectedList.length }}</b> 张图片</span>
-          <el-button @click="emit('update:modelValue', false)">取消</el-button>
-          <el-button
-            type="primary"
+          <span class="selected-hint mono-num">SELECTED: <b>{{ selectedList.length }}</b></span>
+          <button type="button" class="btn-ghost" @click="emit('update:modelValue', false)">取消</button>
+          <button
+            type="button"
+            class="btn-signal"
             :disabled="selectedList.length === 0"
             @click="confirmMultiple"
           >
             确认导入 ({{ selectedList.length }} 张)
-          </el-button>
+          </button>
         </div>
       </div>
     </div>
@@ -106,6 +109,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
 import { fetchDatasetImages, fetchDatasets } from '@/api/client'
 import type { DatasetCollection, DatasetImageItem } from '@/types/api'
 
@@ -155,9 +159,7 @@ async function initCollections() {
     collections.value = list
     if (!collections.value.some((c) => c.id === activeDatasetId.value)) {
       const firstNonEmpty = list.find((c) => c.count > 0) || list[0]
-      if (firstNonEmpty) {
-        activeDatasetId.value = firstNonEmpty.id
-      }
+      if (firstNonEmpty) activeDatasetId.value = firstNonEmpty.id
     }
   } catch {
     ElMessage.error('加载快捷测试图库列表失败')
@@ -252,9 +254,7 @@ watch(
   () => props.modelValue,
   (open) => {
     if (open) {
-      if (props.multiple) {
-        selectedMap.value = {}
-      }
+      if (props.multiple) selectedMap.value = {}
       initCollections()
     }
   }
@@ -277,38 +277,34 @@ watch(
 .col-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1.5px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 13px;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.16s ease;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  transition: all 0.15s ease;
 }
 
 .col-pill:hover {
-  border-color: #38bdf8;
-  color: #0369a1;
+  border-color: var(--accent-sonar);
+  color: var(--text-main);
 }
 
 .col-pill.active {
-  background: #0891b2;
-  border-color: #0891b2;
-  color: #ffffff;
+  background: var(--accent-signal);
+  border-color: var(--accent-signal-border);
+  color: var(--accent-signal-ink);
+  font-weight: 700;
 }
 
 .col-count {
-  font-size: 11px;
+  font-size: 10px;
   padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.1);
-}
-
-.col-pill.active .col-count {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.08);
 }
 
 .toolbar-row {
@@ -318,9 +314,8 @@ watch(
   flex-wrap: wrap;
   gap: 10px;
   padding: 8px 12px;
-  background: #f0f9ff;
-  border-radius: 9px;
-  border: 1px solid #bae6fd;
+  background: var(--bg-sub);
+  border: 1px solid var(--border-hairline);
 }
 
 .col-desc {
@@ -328,7 +323,16 @@ watch(
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #334155;
+  color: var(--text-secondary);
+}
+
+.gt-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  background: var(--accent-gain-bg);
+  border: 1px solid rgba(5, 150, 105, 0.38);
+  color: var(--accent-gain);
 }
 
 .tool-actions {
@@ -342,36 +346,35 @@ watch(
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
-  min-height: 240px;
-  max-height: 430px;
+  min-height: 220px;
+  max-height: 410px;
   overflow-y: auto;
   padding: 2px;
 }
 
 .thumb-card {
-  border: 2px solid #e2e8f0;
-  border-radius: 9px;
+  border: 1.5px solid var(--border-hairline);
   overflow: hidden;
   cursor: pointer;
-  background: #fff;
+  background: var(--bg-panel);
   transition: all 0.15s ease;
 }
 
 .thumb-card:hover {
-  border-color: #38bdf8;
+  border-color: var(--accent-sonar);
   transform: translateY(-1px);
 }
 
 .thumb-card.selected {
-  border-color: #0891b2;
-  box-shadow: 0 0 0 2px rgba(8, 145, 178, 0.24);
+  border-color: var(--accent-sonar);
+  box-shadow: 0 0 0 2px var(--accent-sonar-dim);
 }
 
 .thumb-media {
   position: relative;
   width: 100%;
-  height: 92px;
-  background: #071426;
+  height: 88px;
+  background: var(--bg-sub);
   overflow: hidden;
 }
 
@@ -386,35 +389,32 @@ watch(
   position: absolute;
   left: 5px;
   top: 5px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  background: rgba(5, 150, 105, 0.88);
-  color: #fff;
+  padding: 1px 5px;
+  font-size: 9px;
+  font-weight: 800;
+  background: #0f172a;
+  color: #ffffff;
 }
 
 .check-badge {
   position: absolute;
   right: 5px;
   top: 5px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #0891b2;
-  color: #fff;
+  width: 20px;
+  height: 20px;
+  background: var(--accent-signal);
+  color: var(--accent-signal-ink);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .thumb-name {
   padding: 5px 6px;
-  font-size: 11px;
-  color: #334155;
+  font-size: 10px;
+  color: var(--text-secondary);
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -428,7 +428,7 @@ watch(
   flex-wrap: wrap;
   gap: 10px;
   padding-top: 8px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--border-hairline);
 }
 
 .confirm-bar {
@@ -438,8 +438,12 @@ watch(
 }
 
 .selected-hint {
-  font-size: 13px;
-  color: #334155;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.selected-hint b {
+  color: var(--accent-sonar-strong);
 }
 
 @media (max-width: 860px) {
